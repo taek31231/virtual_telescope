@@ -86,3 +86,34 @@ button { font:inherit; color:inherit; }
 .toast.danger { background:#b3261e; } .toast.warn { background:#c76a00; } .toast.tip { background:#24518f; } .toast.ok { background:#2e7d4f; }
 .toast button { pointer-events:auto; cursor:pointer; position:absolute; right:8px; top:6px; background:rgba(255,255,255,.2); border:0; color:#fff; border-radius:6px; width:24px; height:24px; padding:0; }
 @keyframes pop { from { transform:translateY(8px); opacity:0; } }
+
+/* ---------- 휴대폰 화면 (js/phone.js 가 <html class="phone"> 을 붙임) ---------- */
+html.phone body { height:auto; min-height:100%; }
+html.phone .topbar { gap:8px; padding:0 8px; }
+html.phone .topbar h1 { display:none; }
+html.phone .tabs { gap:4px; }
+html.phone .stage { display:block; width:100%; aspect-ratio:auto; overflow:visible; font-size:15px; }
+html.phone .sceneBox { width:100%; height:auto; }
+html.phone .sceneBox svg { height:auto; }
+html.phone .now { font-size:13px; padding:.35em .6em; }
+html.phone .panel { border-left:0; border-top:1px solid #c9ced6; overflow:visible; padding:.8em; }
+html.phone .cards { grid-template-columns:1fr; }
+html.phone .card { padding:.65em .7em; }
+html.phone .views canvas { max-width:none; }
+html.phone .arrows button { padding:.7em .2em; font-size:15px; }
+html.phone .tog { padding:.55em .8em; }
+html.phone .result { position:fixed; z-index:20; }
+html.phone .resBox { width:94%; padding:1em; }
+html.phone .toasts { position:fixed; left:50%; transform:translateX(-50%); width:94%; bottom:12px; z-index:21; font-size:14px; }
+@media (orientation: landscape) {
+  html.phone .stage { display:flex; aspect-ratio:auto; height:calc(100vh - var(--tb)); }
+  html.phone .sceneBox { width:auto; height:100%; }
+  html.phone .sceneBox svg { height:100%; }
+  html.phone .panel { overflow:auto; border-top:0; border-left:1px solid #c9ced6; font-size:14px; }
+  html.phone .toasts { width:min(60%, 440px); left:10px; transform:none; }
+}
+@media (orientation: portrait) {
+  /* 손잡이를 돌리며 시야를 계속 볼 수 있게 접안렌즈·파인더를 화면 위에 붙여 둔다 */
+  html.phone .views { position:sticky; top:0; z-index:3; background:#fff; padding:.4em 0; box-shadow:0 6px 8px -6px rgba(0,0,0,.25); }
+  html.phone .views canvas { max-height:38vw; width:auto; margin:0 auto; }
+}

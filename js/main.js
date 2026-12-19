@@ -4,6 +4,9 @@ import { telescopeSVG } from './scope3d.js';
 import { roomBG, yardBG } from './scenes.js';
 import { drawView, SPOTS, SUN_R } from './views.js';
 import { toast } from './toast.js';
+import { phoneDock } from './phone.js';
+
+phoneDock([]);   // 휴대폰: <html class="phone"> 만 붙이고, 배치는 CSS 가 그림 아래로 바꾼다
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
