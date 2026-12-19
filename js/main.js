@@ -52,7 +52,8 @@ const balanced = () => st.balRA && st.balDEC;
 const svgEl = $('sceneSvg');
 let pose = null;   // 경통이 확 돌아간 순간의 임시 자세
 function drawScene() {
-  $('bg').innerHTML = st.phase <= 2 ? roomBG() : yardBG();
+  const bgKey = st.phase <= 2 ? 'room' : 'yard';
+  if (svgEl.dataset.bg !== bgKey) { $('bg').innerHTML = bgKey === 'room' ? roomBG() : yardBG(); svgEl.dataset.bg = bgKey; }
   const p = pose || st;
   $('scope').innerHTML = telescopeSVG({ asm: st.asm, az: p.az, alt: p.alt, cwPos: st.cwPos, slide: st.slide, filter: st.filter, finderCap: st.finderCap, clampRA: st.clampRA, clampDEC: st.clampDEC });
   let ex = '';
@@ -182,7 +183,7 @@ svgEl.addEventListener('pointercancel', endDrag);
 function holdBtn(el, fn) {
   let t = null, n = 0;
   const stop = () => { if (t) { clearInterval(t); t = null; save(); update(); } };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); n = 0; fn(1); dirty(); t = setInterval(() => { n++; fn(n > 25 ? 4 : n > 10 ? 2 : 1); dirty(); }, 60); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); n = 0; fn(1); dirty(); t = setInterval(() => { n++; fn(n > 30 ? 8 : n > 15 ? 4 : n > 6 ? 2 : 1); dirty(); }, 60); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
 }
 

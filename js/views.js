@@ -15,7 +15,7 @@ function city(ctx, X, Y, k) {
   for (let i = -60; i < 60; i++) {
     const a0 = i * 0.7, w = 0.45 + ((i * 37) % 5) * 0.06, h = 1.2 + ((i * 53) % 7) * 0.32;
     const x = X(a0), y = Y(h), ww = w * k, hh = Y(0) - y;
-    if (x > 4000 || x + ww < -4000) continue;
+    if (x > 600 || x + ww < -600) continue;
     ctx.fillStyle = ['#c9cdd2', '#b6bcc4', '#d8dbdf', '#aeb5be', '#c2c6cc'][(i + 60) % 5];
     ctx.fillRect(x, y, ww, hh);
     if (k > 60) { ctx.fillStyle = 'rgba(80,100,120,.45)'; for (let r = .2; r < h - .15; r += .25) for (let c = .06; c < w - .08; c += .12) ctx.fillRect(X(a0 + c), Y(r + .1), .05 * k, .1 * k); }
@@ -42,6 +42,12 @@ function towerDraw(ctx, X, Y, k) {
  * o: { center:{az,alt}, fov, kind:'main'|'finder', world:'room'|'sun', blur, filter, capped }
  * 반환: 화면 좌표 → 하늘 위치 변환 함수
  */
+const OFF = {};
+function offCtx(W, H) {
+  const key = W + 'x' + H;
+  if (!OFF[key]) { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; OFF[key] = cv.getContext('2d'); }
+  return OFF[key];
+}
 export function drawView(ctx, W, H, o) {
   const k = W / o.fov, c = o.center;
   const toSky = (x, y) => {
@@ -58,46 +64,53 @@ export function drawView(ctx, W, H, o) {
   if (o.world === 'sun' && !o.filter && near < o.fov * .5 + 3) {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.restore(); ring(ctx, W, H); label(ctx, W, H, '⛔ 눈부심 — 실명 위험!', '#b3261e'); return toSky;
   }
-  ctx.translate(W / 2, H / 2);
-  if (o.kind === 'main') ctx.scale(-1, 1); else ctx.rotate(Math.PI);
-  ctx.filter = o.blur > .3 ? `blur(${o.blur.toFixed(1)}px)` : 'none';
+  // 장면은 오프스크린에 한 번 그리고, 흐림(초점)은 마지막에 한 번만 적용한다 (느린 기기 대비)
+  const q = offCtx(W, H);
+  q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, W, H);
+  q.translate(W / 2, H / 2);
+  if (o.kind === 'main') q.scale(-1, 1); else q.rotate(Math.PI);
   const X = a => offset(c, { az: a, alt: c.alt }).x * k;
   const Xa = (a, h) => offset(c, { az: a, alt: h }).x * k;
   const Y = h => -(h - c.alt) * k;
   if (o.world === 'room') {
-    const g = ctx.createLinearGradient(0, Y(14), 0, Y(0)); g.addColorStop(0, '#a9cce4'); g.addColorStop(1, '#e3eaee');
-    ctx.fillStyle = g; ctx.fillRect(-W, -H, W * 2, H * 2);
+    const g = q.createLinearGradient(0, Y(14), 0, Y(0)); g.addColorStop(0, '#a9cce4'); g.addColorStop(1, '#e3eaee');
+    q.fillStyle = g; q.fillRect(-W, -H, W * 2, H * 2);
     // 먼 능선
-    ctx.fillStyle = '#9fb3a0'; ctx.beginPath(); ctx.moveTo(X(-60), Y(-1));
-    for (let a = -60; a <= 60; a += .25) ctx.lineTo(X(a), Y(2.2 + .5 * Math.sin(a * .21) + .2 * Math.sin(a * .9)));
-    ctx.lineTo(X(60), Y(-1)); ctx.fill();
+    q.fillStyle = '#9fb3a0'; q.beginPath(); q.moveTo(X(-60), Y(-1));
+    for (let a = -60; a <= 60; a += .25) q.lineTo(X(a), Y(2.2 + .5 * Math.sin(a * .21) + .2 * Math.sin(a * .9)));
+    q.lineTo(X(60), Y(-1)); q.fill();
     // 남산
-    ctx.fillStyle = '#6f8f5f'; ctx.beginPath(); ctx.moveTo(X(-30), Y(-1));
+    q.fillStyle = '#6f8f5f'; q.beginPath(); const ca = ((c.az + 540) % 360) - 180, a0 = Math.max(-30, ca - o.fov - 1), a1 = Math.min(30, ca + o.fov + 1);
+    q.moveTo(X(a0), Y(-1));
     const st = Math.max(.01, Math.min(.2, 2 / k));
-    for (let a = -30; a <= 30; a += st) ctx.lineTo(X(a), Y(ridge(a)));
-    ctx.lineTo(X(30), Y(-1)); ctx.fill();
-    if (k > 40) { ctx.fillStyle = '#5c7d4f'; for (let a = -8; a <= 8; a += .09) { const h = ridge(a) - .05 - ((a * 31) % 1 + 1) % 1 * .25; ctx.beginPath(); ctx.arc(X(a), Y(h), .07 * k, 0, 7); ctx.fill(); } }
-    towerDraw(ctx, a => Xa(a, 8), Y, k);
-    city(ctx, a => Xa(a, 1.5), Y, k);
+    for (let a = a0; a <= a1; a += st) q.lineTo(X(a), Y(ridge(a)));
+    q.lineTo(X(a1), Y(-1)); q.fill();
+    if (k > 40) { q.fillStyle = '#5c7d4f'; for (let a = -8; a <= 8; a += .09) { if (Math.abs(a - ca) > o.fov + .5) continue; const h = ridge(a) - .05 - ((a * 31) % 1 + 1) % 1 * .25; q.beginPath(); q.arc(X(a), Y(h), .07 * k, 0, 7); q.fill(); } }
+    towerDraw(q, a => Xa(a, 8), Y, k);
+    city(q, a => Xa(a, 1.5), Y, k);
   } else {
     if (o.filter) {
-      ctx.fillStyle = '#000'; ctx.fillRect(-W, -H, W * 2, H * 2);
+      q.fillStyle = '#000'; q.fillRect(-W, -H, W * 2, H * 2);
       const d = offset(c, SUN), sx = d.x * k, sy = -d.y * k, r = SUN_R * k;
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+      const g = q.createRadialGradient(sx, sy, 0, sx, sy, r);
       g.addColorStop(0, '#ffd27a'); g.addColorStop(.7, '#f6a93b'); g.addColorStop(.95, '#d9771f'); g.addColorStop(1, '#b85a12');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fill();
+      q.fillStyle = g; q.beginPath(); q.arc(sx, sy, r, 0, 7); q.fill();
       for (const S of SPOTS) {
         const x = sx + S.x * r, y = sy - S.y * r;
-        ctx.fillStyle = 'rgba(120,50,10,.75)'; ctx.beginPath(); ctx.ellipse(x, y, S.r * r * 1.9, S.r * r * 1.4, .4, 0, 7); ctx.fill();
-        ctx.fillStyle = '#2a1206'; ctx.beginPath(); ctx.arc(x, y, S.r * r * .8, 0, 7); ctx.fill();
-        ctx.beginPath(); ctx.arc(x + S.r * r * 1.6, y + S.r * r * .6, S.r * r * .35, 0, 7); ctx.fill();
+        q.fillStyle = 'rgba(120,50,10,.75)'; q.beginPath(); q.ellipse(x, y, S.r * r * 1.9, S.r * r * 1.4, .4, 0, 7); q.fill();
+        q.fillStyle = '#2a1206'; q.beginPath(); q.arc(x, y, S.r * r * .8, 0, 7); q.fill();
+        q.beginPath(); q.arc(x + S.r * r * 1.6, y + S.r * r * .6, S.r * r * .35, 0, 7); q.fill();
       }
     } else {
-      const g = ctx.createLinearGradient(0, -H, 0, H); g.addColorStop(0, '#5f9bd1'); g.addColorStop(1, '#a9cbe8');
-      ctx.fillStyle = g; ctx.fillRect(-W, -H, W * 2, H * 2);
+      const g = q.createLinearGradient(0, -H, 0, H); g.addColorStop(0, '#5f9bd1'); g.addColorStop(1, '#a9cbe8');
+      q.fillStyle = g; q.fillRect(-W, -H, W * 2, H * 2);
     }
   }
+  ctx.filter = o.blur > .3 ? `blur(${o.blur.toFixed(1)}px)` : 'none';
+  ctx.drawImage(q.canvas, 0, 0);
   ctx.filter = 'none';
+  ctx.translate(W / 2, H / 2);
+  if (o.kind === 'main') ctx.scale(-1, 1); else ctx.rotate(Math.PI);
   if (o.kind === 'finder') {
     ctx.strokeStyle = o.world === 'sun' && o.filter ? '#888' : 'rgba(20,20,20,.85)'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(-W, 0); ctx.lineTo(W, 0); ctx.moveTo(0, -H); ctx.lineTo(0, H); ctx.stroke();
