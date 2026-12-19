@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>천체망원경 · 용산고 지구과학실</title>
+<meta name="description" content="적도의식 굴절망원경을 조립하고, 남산타워로 초점과 파인더를 맞춘 뒤, 태양필터로 안전하게 태양을 관측해요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="home" href="https://taek31231.github.io/virtual_earth_science_lab/" title="지구과학실 첫 화면으로">🏫 지구과학실</a>
+  <h1>4모둠 · 천체망원경</h1>
+  <nav id="tabs" class="tabs" aria-label="단계"></nav>
+</header>
+<main id="stage" class="stage">
+  <div id="sceneBox" class="sceneBox">
+    <svg id="sceneSvg" viewBox="0 0 800 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="망원경">
+      <g id="bg"></g><g id="scope"></g><g id="extra"></g>
+    </svg>
+    <p id="now" class="now"></p>
+  </div>
+  <aside id="panel" class="panel"></aside>
+  <section id="result" class="result" hidden></section>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
