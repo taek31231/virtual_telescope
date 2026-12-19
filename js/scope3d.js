@@ -1,6 +1,6 @@
 // 적도의식 굴절망원경 그림 (CG-4 가대 + 4인치 굴절 경통). 3차원 좌표를 비스듬히 투영해 그린다.
 // 세계 좌표 (m): X 북쪽(화면 왼쪽), Y 위, Z 동쪽(보는 사람 쪽)
-import { LAT, vec } from './sky.js';
+import { LAT, vec, mount } from './sky.js';
 
 export const VIEW = { OX: 440, OY: 352, S: 300 };
 const R = Math.PI / 180;
@@ -34,7 +34,7 @@ function disk(c, axis, r, fill, stroke = 'none', sw = 0) {
 }
 
 /**
- * s: { asm:{legs,tray,head,polar,cw,tube,diag,ep,finder}, az, alt, cwPos, slide, filter, finderCap, clampRA, clampDEC }
+ * s: { asm:{legs,tray,head,polar,cw,tube,diag,ep,finder}, ra, dec, cwPos, slide, filter, finderCap, clampRA, clampDEC }
  */
 export function telescopeSVG(s) {
   const A = s.asm, items = [];
@@ -68,11 +68,7 @@ export function telescopeSVG(s) {
   if (!A.head) return draw(items);
 
   // ---- 적도의 헤드 ----
-  const u = [Math.cos(LAT * R), Math.sin(LAT * R), 0];       // 극축 (북쪽 하늘을 향함)
-  const p = dirW(s.az, s.alt);                                 // 경통 방향
-  let d = cross(u, p);
-  if (len(d) < .08) d = [-Math.sin(LAT * R), Math.cos(LAT * R), 0];
-  d = norm(d); if (d[1] < 0) d = mul(d, -1);                   // 경통은 위쪽, 균형추는 아래쪽
+  const { u, d, p } = mount(s.ra, s.dec);                      // 극축·적위축·경통 방향 (회전각에서 연속으로)
   const P0 = add(apex, [0, .1, 0]);
   const C = add(P0, mul(u, .14));
   put(.0, cyl(add(apex, [0, .0, 0]), add(apex, [0, .07, 0]), .07, '#f4f5f6')
@@ -126,5 +122,11 @@ export function telescopeSVG(s) {
     put(Fc[2] + .004, fd);
   }
   return draw(items);
+}
+// 경통 앞쪽 끝의 화면 좌표 (끌기 계산용)
+export function tubeFront(ra, dec, slide) {
+  const { u, d, p } = mount(ra, dec);
+  const C = add(add([0, 1.1, 0], mul(u, .14)), mul(d, .228));
+  return P(add(C, mul(p, slide + .5)));
 }
 function draw(items) { return items.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(''); }

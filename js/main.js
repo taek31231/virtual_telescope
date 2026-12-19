@@ -1,5 +1,5 @@
 // 천체망원경: ① 조립 → ② 초점·파인더 맞추기(남산타워) → ③ 태양 관측(태양필터) → ④ 정리(분해)
-import { LAT, TOWER_TIP, SUN, FOV, BEST_FOCUS, hdToAltAz, altAzToHD, sep, offset } from './sky.js';
+import { LAT, TOWER_TIP, SUN, FOV, BEST_FOCUS, sep, offset, mount, mountFor } from './sky.js';
 import { telescopeSVG } from './scope3d.js';
 import { roomBG, yardBG } from './scenes.js';
 import { drawView, SPOTS, SUN_R } from './views.js';
@@ -8,18 +8,20 @@ import { toast } from './toast.js';
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KEY = 'telescope.v1';
-const HOME = { az: 0, alt: LAT };                     // 경통이 북극 쪽을 향한 기본 자세
+const HOME = { ra: 0, dec: 90 };                      // 경통이 북극 쪽, 균형추가 아래인 기본 자세
 const PHASES = ['', '조립', '초점·파인더', '태양 관측', '정리'];
 
 function fresh() {
   return { phase: 1, asm: { legs: 0, tray: 0, head: 0, polar: 0, cw: 0, tube: 0, diag: 0, ep: 0, finder: 0 },
     balRA: false, balDEC: false, cwPos: .34, slide: .08, clampRA: true, clampDEC: true, hold: false,
-    az: HOME.az, alt: HOME.alt, focus: 30, fOff: { x: 2.1, y: -1.5 }, p2: false,
+    ra: HOME.ra, dec: HOME.dec, az: 0, alt: LAT, focus: 30, fOff: { x: 2.1, y: -1.5 }, p2: false,
     filterChecked: false, filter: false, finderCap: false, spots: [], p3: false,
     dis: {}, mistakes: {}, finished: false, p1: false };
 }
 let st;
 try { st = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { st = fresh(); }
+if (typeof st.ra !== 'number' || typeof st.dec !== 'number') { st.ra = HOME.ra; st.dec = HOME.dec; }
+{ const m = mount(st.ra, st.dec); st.az = m.az; st.alt = m.alt; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 무시 */ } };
 
 /* ---------- 실수 ---------- */
@@ -55,7 +57,7 @@ function drawScene() {
   const bgKey = st.phase <= 2 ? 'room' : 'yard';
   if (svgEl.dataset.bg !== bgKey) { $('bg').innerHTML = bgKey === 'room' ? roomBG() : yardBG(); svgEl.dataset.bg = bgKey; }
   const p = pose || st;
-  $('scope').innerHTML = telescopeSVG({ asm: st.asm, az: p.az, alt: p.alt, cwPos: st.cwPos, slide: st.slide, filter: st.filter, finderCap: st.finderCap, clampRA: st.clampRA, clampDEC: st.clampDEC });
+  $('scope').innerHTML = telescopeSVG({ asm: st.asm, ra: p.ra, dec: p.dec, cwPos: st.cwPos, slide: st.slide, filter: st.filter, finderCap: st.finderCap, clampRA: st.clampRA, clampDEC: st.clampDEC });
   let ex = '';
   if (st.phase === 3 && st.asm.tube) {
     // 경통 그림자: 태양을 정확히 향하면 가장 작은 원이 된다
@@ -78,7 +80,7 @@ $('tabs').addEventListener('click', e => { const b = e.target.closest('button');
 const done = i => i === 1 ? p1Done() : i === 2 ? st.p2 : i === 3 ? st.p3 : st.finished;
 function go(i) {
   st.phase = i; pose = null;
-  if (i === 3 && !st.p3) { st.az = HOME.az; st.alt = HOME.alt; }
+  if (i === 3 && !st.p3) setMount(HOME.ra, HOME.dec, true);
   save(); $('toasts').innerHTML = ''; renderTabs(); buildPanel(); update();
 }
 
@@ -124,9 +126,9 @@ function toggleClamp(which) {
     const off = which === 'ra' ? Math.abs(eRA()) > TOL.ra : Math.abs(eDEC()) > TOL.dec;
     if (!st.hold && off) {
       mistake('swing');
-      pose = which === 'ra' ? { az: 90, alt: eRA() > 0 ? 70 : -25 } : { az: st.az, alt: eDEC() > 0 ? st.alt + 30 : st.alt - 30 };
-      drawScene();
-      setTimeout(() => { pose = null; update(); }, 1300);
+      // 무거운 쪽으로 중력에 끌려 확 돌아갔다가(가속), 손으로 붙잡아 되돌린다
+      const amt = which === 'ra' ? (eRA() > 0 ? 1 : -1) * 38 : (eDEC() > 0 ? -1 : 1) * 30;
+      swingAnim(which, amt);
       return;
     }
     st[k] = false;
@@ -141,40 +143,68 @@ function toggleClamp(which) {
   save(); update();
 }
 
-/* ---------- 경통 움직이기 ---------- */
-let lastSafe = { az: st.az, alt: st.alt };
-function setPointing(az, alt) {
-  st.az = ((az % 360) + 360) % 360; st.alt = Math.max(-10, Math.min(89.5, alt));
-  safety();
+/* ---------- 경통 움직이기 (적경축·적위축 회전각으로, 끊김 없이) ---------- */
+let lastSafe = { ra: st.ra, dec: st.dec };
+function setMount(ra, dec, quiet) {
+  st.ra = wrap180(ra); st.dec = wrap180(dec);
+  const m = mount(st.ra, st.dec); st.az = m.az; st.alt = m.alt;
+  if (!quiet) return safety();
+  lastSafe = { ra: st.ra, dec: st.dec }; return true;
 }
-function moveHD(dH, dD) {
-  const { H, D } = altAzToHD(st.az, st.alt);
-  const p = hdToAltAz(H + dH, Math.max(-89.9, Math.min(89.9, D + dD)));
-  setPointing(p.az, p.alt);
-}
+function moveHD(dRA, dDEC) { setMount(st.ra + dRA, st.dec + dDEC); }
 const finderCenter = () => ({ az: st.az + st.fOff.x / Math.cos(st.alt * Math.PI / 180), alt: st.alt + st.fOff.y });
 function safety() {
-  if (st.phase !== 3) { lastSafe = { az: st.az, alt: st.alt }; return; }
-  const near = Math.min(sep(st, SUN), sep(finderCenter(), SUN)) < 12;
-  if (near && !st.filter) { mistake('sunNoFilter'); st.az = lastSafe.az; st.alt = lastSafe.alt; endDrag(); return; }
-  if (near && !st.finderCap && st.asm.finder) { mistake('finderSun'); st.az = lastSafe.az; st.alt = lastSafe.alt; endDrag(); return; }
-  lastSafe = { az: st.az, alt: st.alt };
+  if (st.phase === 3) {
+    const near = Math.min(sep(st, SUN), sep(finderCenter(), SUN)) < 12;
+    const bad = near && !st.filter ? 'sunNoFilter' : near && !st.finderCap && st.asm.finder ? 'finderSun' : null;
+    if (bad) { mistake(bad); setMount(lastSafe.ra, lastSafe.dec, true); endDrag(); return false; }
+  }
+  lastSafe = { ra: st.ra, dec: st.dec }; return true;
 }
-// 끌어서 크게 움직이기 (두 클램프를 모두 풀었을 때)
-let drag = null;
+function swingAnim(which, amt) {
+  const k = which === 'ra' ? 'ra' : 'dec', base = { ra: st.ra, dec: st.dec }, t0 = performance.now();
+  const step = now => {
+    const t = (now - t0) / 1000;
+    // 0~0.45초: 중력 가속으로 돌아감, 0.45~0.8초: 멈춰 흔들림, 0.8~1.4초: 붙잡아 되돌림
+    let f = t < .45 ? (t / .45) ** 2 : t < .8 ? 1 + .06 * Math.sin((t - .45) * 30) * (1 - (t - .45) / .35) : t < 1.4 ? 1 - (1 - Math.cos((t - .8) / .6 * Math.PI)) / 2 : 0;
+    pose = { ...base, [k]: base[k] + amt * f };
+    drawScene();
+    if (t < 1.4) requestAnimationFrame(step); else { pose = null; update(); }
+  };
+  requestAnimationFrame(step);
+}
+// 끌기: 손 방향(좌우=방위, 위아래=고도)으로 목표를 정하면, 가대가 실제 두 축을 돌려 부드럽게 따라간다.
+let drag = null, dragRAF = 0;
+const wrap180 = a => ((a % 360) + 540) % 360 - 180;
 svgEl.addEventListener('pointerdown', e => {
   if (!st.asm.tube || st.phase === 1 || st.phase === 4) return;
-  if (!e.target.closest('.tubeHit') && !e.target.closest('#scope')) return;
+  if (!e.target.closest('#scope')) return;
   if (st.clampRA || st.clampDEC) { mistake('forceLocked'); return; }
-  drag = { x: e.clientX, y: e.clientY, az: st.az, alt: st.alt };
+  drag = { x: e.clientX, y: e.clientY, az: st.az, alt: st.alt, goal: { az: st.az, alt: st.alt }, branch: null };
   svgEl.setPointerCapture(e.pointerId);
+  if (!dragRAF) dragRAF = requestAnimationFrame(dragStep);
 });
 svgEl.addEventListener('pointermove', e => {
   if (!drag) return;
   const k = 800 / svgEl.getBoundingClientRect().width;
-  setPointing(drag.az + (e.clientX - drag.x) * k * .25, drag.alt - (e.clientY - drag.y) * k * .25);
-  dirty();
+  drag.goal = { az: drag.az + (e.clientX - drag.x) * k * .25, alt: Math.max(-5, Math.min(88, drag.alt - (e.clientY - drag.y) * k * .25)) };
 });
+function dragStep() {
+  dragRAF = 0;
+  if (!drag) return;
+  const sols = mountFor(drag.goal.az, drag.goal.alt);
+  const dist = q => Math.abs(wrap180(q.ra - st.ra)) + Math.abs(wrap180(q.dec - st.dec));
+  // 처음 고른 쪽(자오선 한쪽)을 유지 — 다른 쪽이 훨씬 가까울 때만 바꾼다
+  let i = dist(sols[0]) <= dist(sols[1]) ? 0 : 1;
+  if (drag.branch !== null && i !== drag.branch && dist(sols[i]) > dist(sols[drag.branch]) - 60) i = drag.branch;
+  drag.branch = i;
+  const q = sols[i], dRA = wrap180(q.ra - st.ra), dDEC = wrap180(q.dec - st.dec);
+  if (Math.abs(dRA) + Math.abs(dDEC) > .01) {
+    const lim = v => Math.max(-3, Math.min(3, v * .3));            // 한 프레임 최대 3° — 묵직하게 따라옴
+    if (setMount(st.ra + lim(dRA), st.dec + lim(dDEC))) dirty();
+  }
+  if (drag) dragRAF = requestAnimationFrame(dragStep);
+}
 const endDrag = () => { if (drag) { drag = null; save(); update(); } };
 svgEl.addEventListener('pointerup', endDrag);
 svgEl.addEventListener('pointercancel', endDrag);
@@ -240,7 +270,8 @@ function buildPanel() {
     P.querySelectorAll('[data-m]').forEach(b => holdBtn(b, m => {
       if (b.dataset.m.startsWith('ra') && !st.clampRA) return;
       if (b.dataset.m.startsWith('dec') && !st.clampDEC) return;
-      const v = .015 * m; ({ 'ra+': () => moveHD(v, 0), 'ra-': () => moveHD(-v, 0), 'dec+': () => moveHD(0, v), 'dec-': () => moveHD(0, -v) })[b.dataset.m]();
+      const v = .015 * m;
+      ({ 'ra+': () => moveHD(-v, 0), 'ra-': () => moveHD(v, 0), 'dec+': () => moveHD(0, v * decUp()), 'dec-': () => moveHD(0, -v * decUp()) })[b.dataset.m]();
     }));
     P.querySelectorAll('[data-f]').forEach(b => holdBtn(b, m => { st.focus = Math.max(0, Math.min(100, st.focus + (b.dataset.f === '+' ? .4 : -.4) * m)); }));
     P.querySelectorAll('[data-s2]').forEach(b => holdBtn(b, m => {
@@ -262,6 +293,8 @@ function buildPanel() {
     });
   }
 }
+// DEC ▲ 가 항상 '시야가 위로' 가게: 적위축을 돌렸을 때 고도가 오르는 쪽
+function decUp() { const a = mount(st.ra, st.dec + .2).alt, b = mount(st.ra, st.dec - .2).alt; return a >= b ? 1 : -1; }
 let finderTipShown = false, towerTipShown = false;
 
 /* ---------- ② 확인 항목 ---------- */
@@ -311,7 +344,7 @@ function doStep4(id) {
   const miss = need.find(n => !D[n]);
   if (miss) { toast('tip', `먼저 「${STEPS4.find(s => s.id === miss).t}」를 해요.`); return; }
   D[id] = 1;
-  if (id === 'away') { st.az = HOME.az; st.alt = HOME.alt; }
+  if (id === 'away') setMount(HOME.ra, HOME.dec, true);
   if (id === 'filter') st.filter = false;
   if (id === 'ep') { a.ep = 0; a.diag = 0; }
   if (id === 'finder') { a.finder = 0; st.finderCap = false; }

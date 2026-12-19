@@ -34,3 +34,29 @@ export function offset(c, t) {
   return { x: da * cos(c.alt), y: t.alt - c.alt };
 }
 export const wrapAz = a => (a % 360 + 360) % 360;
+
+// ---- 적도의 가대의 실제 회전각 → 방향 ----
+// ra: 적경축(극축) 회전각, dec: 적위축 회전각 (둘 다 도, 끊김 없이 연속).
+// ra=0, dec=90 이 기본 자세(경통이 북극 쪽, 균형추가 아래).
+// 세계 좌표: X 북, Y 위, Z 동. u 극축, d 적위축(경통 쪽 +, 균형추 쪽 −), p 경통 방향.
+export function mount(ra, dec) {
+  const L = LAT * R, t = ra * R, s = dec * R;
+  const u = [Math.cos(L), Math.sin(L), 0];
+  const d = [-Math.sin(L) * Math.cos(t), Math.cos(L) * Math.cos(t), Math.sin(t)];
+  const w = [-Math.sin(t) * Math.sin(L), Math.sin(t) * Math.cos(L), -Math.cos(t)];
+  const p = [0, 1, 2].map(i => Math.sin(s) * u[i] + Math.cos(s) * w[i]);
+  const alt = Math.asin(Math.max(-1, Math.min(1, p[1]))) / R;
+  const az = (Math.atan2(p[2], p[0]) / R + 360) % 360;
+  return { u, d, p, az, alt };
+}
+// 원하는 방향(az, alt)을 가리키는 두 가대 자세 (같은 방향, 자오선 양쪽) — [{ra, dec}, {ra, dec}]
+export function mountFor(az, alt) {
+  const L = LAT * R, v = vec(az, alt), g = [v[1], v[2], v[0]];          // 세계 좌표 [N, U, E]
+  const u = [Math.cos(L), Math.sin(L), 0];
+  const t1 = Math.atan2(-(Math.cos(L) * g[1] - Math.sin(L) * g[0]), g[2]);
+  return [t1, t1 + Math.PI].map(t => {
+    const w = [-Math.sin(t) * Math.sin(L), Math.sin(t) * Math.cos(L), -Math.cos(t)];
+    const gu = g[0] * u[0] + g[1] * u[1], gw = g[0] * w[0] + g[1] * w[1] + g[2] * w[2];
+    return { ra: t / R, dec: Math.atan2(gu, gw) / R };
+  });
+}
