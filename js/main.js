@@ -261,18 +261,21 @@ function buildPanel() {
     });
   }
 }
-let finderTipShown = false;
+let finderTipShown = false, towerTipShown = false;
 
 /* ---------- ② 확인 항목 ---------- */
 const TIP_C = { az: TOWER_TIP.az, alt: TOWER_TIP.alt - .04 };
 function checks2() {
   const s = sep(st, TIP_C), locked = st.clampRA && st.clampDEC;
   const c4 = locked && s < .1;
+  // 접안렌즈 시야(지름 1.25°) 안에 타워의 어느 부분이든 들어오면 '보인다'
+  const o = offset(st, TOWER_TIP), seen = Math.abs(o.x) < .55 && st.alt > 3.8 && st.alt < TOWER_TIP.alt + .55;
+  if (seen && !towerTipShown) { towerTipShown = true; toast('ok', '접안렌즈에 남산타워가 들어왔어요! 초점을 맞추고, 미동 손잡이로 빨간 안테나 끝을 가운데로 옮겨요.'); }
   return [
     { t: '클램프를 풀고 경통을 남산타워 쪽으로 돌리기', ok: s < 4 },
-    { t: '저배율 접안렌즈에 타워가 보이게 하기', ok: s < .6 },
-    { t: '초점 손잡이로 또렷하게 맞추기', ok: s < .6 && Math.abs(st.focus - BEST_FOCUS.room) < 3 },
-    { t: '클램프를 잠그고, 미동 손잡이로 안테나 끝을 접안렌즈 가운데에', ok: c4 },
+    { t: '저배율 접안렌즈에 타워가 보이게 하기', ok: seen || s < .6 },
+    { t: '초점 손잡이로 또렷하게 맞추기', ok: (seen || s < .6) && Math.abs(st.focus - BEST_FOCUS.room) < 3 },
+    { t: '클램프를 잠그고, 미동 손잡이로 빨간 안테나 끝을 접안렌즈 가운데에', ok: c4 },
     { t: '파인더 나사로 십자선을 안테나 끝에 맞추기', ok: c4 && sep(finderCenter(), TIP_C) < .12 },
   ];
 }
